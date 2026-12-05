@@ -1,0 +1,20 @@
+BioAcousticNet 鸟鸣测试样本
+
+四段都是野外实录。样本从下列原始录音截取，转为单声道 16 kHz、16-bit PCM WAV，并做了音量调整和短淡入淡出。每段保留原录音的许可。
+
+喜鹊.wav — 东方喜鹊（Pica serica）
+原录音者 MIMI。iNaturalist 观察记录 369221669，声音 2007185，CC BY。截取 1.5–7.5 秒。
+https://www.inaturalist.org/observations/369221669
+
+麻雀.wav — 树麻雀（Passer montanus）
+原录音者 Полина Полежанкина。iNaturalist 观察记录 414695762，声音 2229068，CC BY。截取 0–6 秒。
+https://www.inaturalist.org/observations/414695762
+
+白头鹎.wav — 白头鹎（Pycnonotus sinensis）
+原录音者 MIMI。iNaturalist 观察记录 414625435，声音 2228742，CC BY。截取 0–3 秒。
+https://www.inaturalist.org/observations/414625435
+
+珠颈斑鸠.wav — 珠颈斑鸠（Spilopelia chinensis）
+原录音者 Manoj Karingamadathil。Xeno-canto XC495643，由 Wikimedia Commons 提供，CC BY-SA 4.0。截取 24–30 秒。
+https://commons.wikimedia.org/wiki/File:Spilopelia_chinensis_-_Spotted_Dove_XC495643.mp3
+https://creativecommons.org/licenses/by-sa/4.0/

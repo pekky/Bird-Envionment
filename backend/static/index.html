@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f2e9">
+  <title>鸟鸣监测 · BioAcousticNet</title>
+  <link rel="stylesheet" href="/static/style.css?v=2">
+  <script defer src="/static/dashboard.js?v=2"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/" aria-label="BioAcousticNet 首页">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        BioAcousticNet
+      </a>
+      <span id="device-state" class="device-state" data-state="waiting">等待设备</span>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div class="page-heading">
+      <h1>鸟鸣监测</h1>
+      <label id="upload-label" class="upload">
+        <input id="wav-file" type="file" accept=".wav,audio/wav,audio/x-wav" aria-describedby="upload-feedback">
+        <span aria-hidden="true">↑</span> 上传 WAV
+      </label>
+    </div>
+    <p id="upload-feedback" class="upload-feedback" role="status" hidden></p>
+
+    <div class="dashboard-grid">
+      <section class="card result" aria-labelledby="result-title">
+        <div class="result-top">
+          <h2 id="result-title">最新识别</h2>
+          <button id="follow" type="button" hidden>回到最新</button>
+        </div>
+        <div id="result-empty" class="empty">
+          <p class="empty-title">等待第一声鸟鸣</p>
+          <p>连接采集设备，或上传 1.5–15 秒的 16-bit PCM WAV 试跑。</p>
+        </div>
+        <div id="result-content" hidden>
+          <div class="species">
+            <div class="species-names">
+              <p id="bird-name" class="bird-name"></p>
+              <p id="bird-english" class="bird-english" lang="en" hidden></p>
+              <p class="bird-alt"><i id="bird-scientific"></i></p>
+            </div>
+            <div class="confidence">
+              <strong id="bird-confidence"></strong>
+              <span>置信度</span>
+            </div>
+          </div>
+          <p id="recording-meta" class="recording-meta"></p>
+          <figure id="bird-figure" class="bird-figure" hidden>
+            <img id="bird-photo" alt="">
+            <figcaption><a id="bird-credit" target="_blank" rel="noreferrer"></a></figcaption>
+          </figure>
+          <div id="bird-description" class="bird-description" hidden>
+            <p id="bird-summary"></p>
+            <a id="bird-summary-source" target="_blank" rel="noreferrer">维基百科 · CC BY-SA 4.0</a>
+          </div>
+          <div class="audio-box">
+            <h3>原始录音</h3>
+            <canvas id="recording-wave" class="recording-wave" aria-hidden="true"></canvas>
+            <audio id="recording-audio" controls preload="metadata" aria-label="播放原始录音"></audio>
+          </div>
+        </div>
+      </section>
+
+      <aside class="sidebar">
+        <section class="card input" aria-labelledby="input-title">
+          <h2 id="input-title">最近输入</h2>
+          <canvas id="input-wave" class="input-wave" aria-hidden="true"></canvas>
+          <p id="input-state" class="input-state">等待接收音频</p>
+          <p id="input-candidate" class="input-candidate" hidden></p>
+          <dl id="input-detail" hidden>
+            <div><dt>来源</dt><dd id="input-source"></dd></div>
+            <div><dt>音频</dt><dd id="input-format"></dd></div>
+            <div><dt>峰值</dt><dd id="input-peak"></dd></div>
+          </dl>
+        </section>
+
+        <section class="card history" aria-labelledby="history-title">
+          <h2 id="history-title">最近识别</h2>
+          <p id="history-empty">识别结果将出现在这里。</p>
+          <ul id="history-list"></ul>
+        </section>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>

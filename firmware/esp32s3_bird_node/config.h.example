@@ -1,0 +1,10 @@
+#pragma once
+
+constexpr char WIFI_SSID[] = "YOUR_2_4_GHZ_WIFI";
+constexpr char WIFI_PASSWORD[] = "YOUR_WIFI_PASSWORD";
+constexpr char SERVER_URL[] = "http://192.168.1.100:8000/api/upload";
+constexpr char DEVICE_ID[] = "esp32-desk";
+
+constexpr int I2S_BCLK = 4;
+constexpr int I2S_WS = 5;
+constexpr int I2S_DIN = 6;

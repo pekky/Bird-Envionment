@@ -1,0 +1,8 @@
+.venv/
+.env
+__pycache__/
+*.pyc
+.cache/
+backend/data/recordings/
+backend/data/species_cache/
+firmware/esp32s3_bird_node/config.h
