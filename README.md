@@ -1,6 +1,6 @@
 # BioAcousticNet 桌面原型
 
-ESP32-S3 用 INMP441 录制 3 秒单声道 WAV，通过 HTTP POST 主动上传到 Mac。Mac 上的 BirdNET 本地识别，网页自动刷新鸟名、置信度和原始录音播放器。识别命中的 WAV 和结果保存在 `backend/data/recordings/`，看板展示最近 20 条。
+ESP32-S3 用 INMP441 录制 3 秒单声道 WAV，通过 HTTP POST 主动上传到 Mac。Mac 先保存原始 WAV，再降噪并用 BirdNET 本地识别。网页自动刷新鸟名、置信度和原始录音播放器，展示最近 20 条识别结果。
 
 ## 在 Mac 上启动
 
@@ -19,6 +19,14 @@ uv pip install -r backend/requirements.txt
 看板显示 BirdNET 的英文名和本地学名表匹配的简体中文名。中文名参考 eBird/Clements 鸟类名录 v2026 的简体中文常用名，并保留项目已有的本地命名。[eBird 鸟名来源](https://support.ebird.org/en/support/solutions/articles/48000804865-bird-names-in-ebird)
 
 鸟种简介来自维基百科导语，鸟照取自 Wikimedia Commons 或 iNaturalist 的开放许可照片。看板在图片和简介旁标注来源，资料首次获取后缓存在 `backend/data/species_cache/`。
+
+最新识别的图片框宽 500px、高度最多 300px，窄屏上按 5:3 缩小。服务优先选有清楚主体的照片，定位鸟身后按 5:3 裁切并保留边缘空间。如无法安全裁切，则按原比例完整显示。精选图和署名按学名缓存到 `backend/data/species_cache/`，同种鸟再次出现时直接复用。
+
+## 降噪和原始录音
+
+服务把每段有效 WAV 原样保存到 `backend/data/recordings/originals/`，包括没有识别结果的片段。识别使用内存中的降噪副本，网页播放器播放原始 WAV。持续录制时，每台设备的原始 WAV 约占 2.8 GB/天，当前版本持续保留这些录音。
+
+降噪先压低低频和持续底噪，再由本地 YAMNet 检测人声、车流和风声，在对应时段进一步衰减相关频段。杂声与鸟鸣重叠时仍可能残留。模型随项目提供，来源见 [YAMNet 模型说明](backend/data/models/README.md)。
 
 ## 先用 WAV 联调
 
@@ -53,4 +61,4 @@ ESP32 持续采样并每 3 秒生成一段 16 kHz、16-bit 单声道 WAV。上�
 
 待传队列放在 OPI PSRAM，最多缓存 60 段，约 3 分钟。满了就覆盖最旧的待传片段。掉电或重启会清空板上的待传队列，已经保存到 Mac 的录音可继续回放。
 
-服务接口使用 `POST /api/upload`（原始 `audio/wav` 请求体）、`GET /api/status` 和 `GET /api/recordings/<id>.wav`。ESP32 为每段 WAV 生成一个 UUID，重试沿用 `X-Clip-Id`。Mac 会返回该片段已有的结果，已保存的识别录音在服务重启后也能去重。网页手动上传 WAV 仍可直接使用。
+服务接口使用 `POST /api/upload`（原始 `audio/wav` 请求体）、`GET /api/status` 和 `GET /api/recordings/<id>.wav`。ESP32 为每段 WAV 生成一个 UUID，重试沿用 `X-Clip-Id`。Mac 用这个 ID 去重保存的原始 WAV，并复用已保存的识别结果。网页手动上传 WAV 仍可直接使用。

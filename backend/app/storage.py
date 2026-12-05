@@ -1,7 +1,6 @@
 import logging
 from collections.abc import Mapping
 from pathlib import Path
-from uuid import uuid4
 
 from .models import Bird, Clip, Detection
 
@@ -25,35 +24,56 @@ class Recordings:
         self.recent.sort(key=lambda item: item.clip.received_at, reverse=True)
         del self.recent[HISTORY_LIMIT:]
 
+    def original_path(self, recording_id: str) -> Path:
+        return self.directory / "originals" / recording_id[:2] / f"{recording_id}.wav"
+
     def audio_path(self, recording_id: str) -> Path:
-        return self.directory / f"{recording_id}.wav"
+        legacy = self.directory / f"{recording_id}.wav"
+        return legacy if legacy.is_file() else self.original_path(recording_id)
+
+    def detection_path(self, recording_id: str) -> Path:
+        return self.directory / f"{recording_id}.json"
 
     def find(self, recording_id: str) -> Detection | None:
-        wav = self.audio_path(recording_id)
         try:
-            detection = Detection.model_validate_json(wav.with_suffix(".json").read_text(encoding="utf-8"))
+            detection = Detection.model_validate_json(self.detection_path(recording_id).read_bytes())
         except FileNotFoundError:
             return None
-        if detection.id == recording_id and wav.is_file():
+        if detection.id == recording_id and self.audio_path(recording_id).is_file():
             name = self.chinese_names.get(detection.bird.scientific_name)
             if name:
                 detection.bird.chinese_name = name
             return detection
         return None
 
-    def save(self, clip: Clip, bird: Bird, body: bytes, recording_id: str | None = None) -> Detection:
-        detection = Detection(id=recording_id or uuid4().hex, clip=clip, bird=bird)
-        wav = self.audio_path(detection.id)
-        metadata = wav.with_suffix(".json")
-        pending = wav.with_suffix(".tmp")
+    @staticmethod
+    def _write(path: Path, data: bytes):
+        pending = path.with_name(path.name + ".tmp")
         try:
-            wav.write_bytes(body)
-            pending.write_text(detection.model_dump_json(), encoding="utf-8")
-            pending.replace(metadata)
+            pending.write_bytes(data)
+            pending.replace(path)
         except OSError:
             pending.unlink(missing_ok=True)
-            wav.unlink(missing_ok=True)
             raise
+
+    def archive_original(self, recording_id: str, clip: Clip, body: bytes) -> Clip | None:
+        wav = self.original_path(recording_id)
+        metadata = wav.with_suffix(".json")
+        if wav.is_file():
+            if wav.read_bytes() != body:
+                return None
+            if metadata.is_file():
+                previous = Clip.model_validate_json(metadata.read_bytes())
+                return previous if previous.device == clip.device else None
+        else:
+            wav.parent.mkdir(parents=True, exist_ok=True)
+            self._write(wav, body)
+        self._write(metadata, clip.model_dump_json().encode("utf-8"))
+        return clip
+
+    def save(self, clip: Clip, bird: Bird, recording_id: str) -> Detection:
+        detection = Detection(id=recording_id, clip=clip, bird=bird)
+        self._write(self.detection_path(recording_id), detection.model_dump_json().encode("utf-8"))
         return detection
 
     def remember(self, detection: Detection):

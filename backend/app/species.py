@@ -1,14 +1,22 @@
 """Look up species introductions and openly licensed photographs from Wikimedia."""
 
 import html
+import io
 import json
 import logging
 import re
+from collections.abc import Iterator
+from functools import cached_property
+from itertools import islice
 from pathlib import Path
 from time import time
 from urllib.parse import quote, urlsplit
 
 import requests
+from PIL import Image, ImageOps
+
+from .bird_photo import BirdPhotoFramer, frame_photo
+from .config import DATA
 
 LOGGER = logging.getLogger(__name__)
 HEADERS = {"User-Agent": "BioAcousticNet/0.1 (local bird monitoring dashboard)"}
@@ -62,7 +70,7 @@ def commons_photo(title: str) -> dict | None:
     }
 
 
-def naturalist_photo(name: str) -> dict | None:
+def naturalist_photos(name: str) -> Iterator[dict]:
     response = requests.get("https://api.inaturalist.org/v1/observations", params={
         "taxon_name": name, "quality_grade": "research", "photos": "true",
         "photo_license": "cc0,cc-by,cc-by-sa", "per_page": 8,
@@ -73,12 +81,15 @@ def naturalist_photo(name: str) -> dict | None:
             continue
         for photo in row.get("photos", []):
             if photo.get("license_code") in {"cc0", "cc-by", "cc-by-sa"} and photo.get("url"):
-                return {
+                yield {
                     "url": photo["url"].split("?", 1)[0].replace("/square.", "/medium."),
                     "credit": photo.get("attribution") or photo["license_code"],
                     "source_url": f"https://www.inaturalist.org/observations/{row['id']}",
                 }
-    return None
+
+
+def naturalist_photo(name: str) -> dict | None:
+    return next(naturalist_photos(name), None)
 
 
 class SpeciesProfiles:
@@ -88,6 +99,83 @@ class SpeciesProfiles:
 
     def photo_path(self, name: str) -> Path:
         return self.directory / f"{name}.image"
+
+    def featured_path(self, name: str) -> Path:
+        return self.directory / f"{name}.featured.jpg"
+
+    @cached_property
+    def framer(self) -> BirdPhotoFramer:
+        return BirdPhotoFramer(DATA / "models" / "ssd_mobilenet_v1.tflite")
+
+    def get_featured(self, name: str) -> dict:
+        path = self.featured_path(name)
+        metadata = path.with_suffix(".json")
+        try:
+            profile = json.loads(metadata.read_text(encoding="utf-8"))
+            if profile and path.is_file():
+                return profile
+            if not profile and time() - metadata.stat().st_mtime < PARTIAL_CACHE_SECONDS:
+                return {}
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError):
+            LOGGER.warning("Could not read cached featured photo for %s", name)
+
+        original = self.get(name).get("photo")
+        best = None
+        if original:
+            best = self._frame_candidate(self.photo_path(name).read_bytes(), original)
+
+        if best is None or best[0] < 0.62:
+            taxon = SPECIES_ALIASES.get(name, name)
+            try:
+                for photo in islice(naturalist_photos(taxon), 6):
+                    try:
+                        fetched = self._download_photo(photo["url"])
+                    except requests.RequestException:
+                        continue
+                    if fetched is None:
+                        continue
+                    candidate = self._frame_candidate(fetched[0], photo)
+                    if candidate and (best is None or candidate[0] > best[0]):
+                        best = candidate
+                    if best and best[0] >= 0.80:
+                        break
+            except (requests.RequestException, KeyError, ValueError, OSError):
+                LOGGER.warning("Could not look for alternate photographs of %s", name)
+
+        profile = {}
+        if best:
+            _, image, profile = best
+            image.thumbnail((1000, 600), Image.Resampling.LANCZOS)
+            pending = path.with_suffix(".download")
+            image.save(pending, format="JPEG", quality=90, optimize=True)
+            pending.replace(path)
+        pending = metadata.with_suffix(".tmp")
+        pending.write_text(json.dumps(profile, ensure_ascii=False), encoding="utf-8")
+        pending.replace(metadata)
+        return profile
+
+    def _frame_candidate(self, data: bytes, photo: dict) -> tuple[float, Image.Image, dict] | None:
+        try:
+            with Image.open(io.BytesIO(data)) as source:
+                if min(source.size) < 160 or source.width * source.height > 12_000_000:
+                    return None
+                original = ImageOps.exif_transpose(source).convert("RGB")
+        except (OSError, Image.DecompressionBombError):
+            return None
+        subject = self.framer.subject(original)
+        if subject is None:
+            return None
+        score, box = subject
+        image = frame_photo(original, box)
+        cropped = image is not original
+        # Prefer a composition that fills the frame while keeping the bird in view.
+        if abs(image.width / image.height - 5 / 3) > 0.05:
+            score *= 0.76
+        return score, image, {
+            "credit": photo["credit"], "source_url": photo["source_url"], "cropped": cropped,
+        }
 
     def get(self, name: str) -> dict:
         metadata = self.directory / f"{name}.json"
@@ -151,7 +239,8 @@ class SpeciesProfiles:
         profile["summary_language"] = language
         profile["summary_url"] = f"https://{language}.wikipedia.org/wiki/{quote(page['title'].replace(' ', '_'))}"
 
-    def _save_photo(self, name: str, url: str) -> str | None:
+    @staticmethod
+    def _download_photo(url: str) -> tuple[bytes, str] | None:
         address = urlsplit(url)
         if address.scheme != "https" or address.hostname not in IMAGE_HOSTS:
             return None
@@ -167,6 +256,13 @@ class SpeciesProfiles:
                 data.extend(chunk)
         if not data:
             return None
+        return bytes(data), mime
+
+    def _save_photo(self, name: str, url: str) -> str | None:
+        fetched = self._download_photo(url)
+        if fetched is None:
+            return None
+        data, mime = fetched
         path = self.photo_path(name)
         pending = path.with_suffix(".download")
         pending.write_bytes(data)

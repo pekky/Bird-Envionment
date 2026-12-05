@@ -7,8 +7,9 @@ from pathlib import Path
 import numpy as np
 from scipy.signal import resample_poly
 
-from .config import Settings
+from .config import DATA, Settings
 from .models import Bird, Clip
+from .noise import NoiseReducer
 
 MODEL_RATE = 48_000
 MIN_DURATION = 1.5
@@ -56,6 +57,7 @@ class BirdAnalyzer:
 
         self.settings = settings
         self.model = Analyzer()
+        self.noise_reducer = NoiseReducer(DATA / "models" / "yamnet.tflite")
         self.recording_type = RecordingBuffer
         self.names = json.loads(names_path.read_text(encoding="utf-8"))
 
@@ -63,6 +65,7 @@ class BirdAnalyzer:
         if clip.peak_dbfs is None:
             return None
 
+        samples = self.noise_reducer.prepare(samples, clip.sample_rate)
         divisor = math.gcd(clip.sample_rate, MODEL_RATE)
         model_samples = resample_poly(samples, MODEL_RATE // divisor, clip.sample_rate // divisor)
         recording = self.recording_type(

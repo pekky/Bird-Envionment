@@ -47,6 +47,18 @@ function photoURL(bird) {
   return `/api/species/${encodeURIComponent(bird.scientific_name)}/photo`;
 }
 
+function showSpeciesPhoto(bird, photo, url) {
+  const figure = byId("bird-figure");
+  const image = byId("bird-photo");
+  const credit = byId("bird-credit");
+  image.alt = visibleName(bird);
+  image.onerror = () => { figure.hidden = true; };
+  image.src = url;
+  credit.textContent = photo.cropped ? `${photo.credit} · 已裁切` : photo.credit;
+  credit.href = photo.source_url;
+  figure.hidden = false;
+}
+
 async function renderSpeciesDetails(bird) {
   const figure = byId("bird-figure");
   const description = byId("bird-description");
@@ -56,14 +68,7 @@ async function renderSpeciesDetails(bird) {
   if (currentDetection?.bird.scientific_name !== bird.scientific_name) return;
 
   if (profile.photo) {
-    const image = byId("bird-photo");
-    image.alt = visibleName(bird);
-    image.onerror = () => { figure.hidden = true; };
-    image.src = photoURL(bird);
-    const credit = byId("bird-credit");
-    credit.textContent = profile.photo.credit;
-    credit.href = profile.photo.source_url;
-    figure.hidden = false;
+    showSpeciesPhoto(bird, profile.photo, photoURL(bird));
   }
   if (profile.summary) {
     const summary = byId("bird-summary");
@@ -71,6 +76,18 @@ async function renderSpeciesDetails(bird) {
     summary.lang = profile.summary_language;
     byId("bird-summary-source").href = profile.summary_url;
     description.hidden = false;
+  }
+
+  const base = `/api/species/${encodeURIComponent(bird.scientific_name)}`;
+  try {
+    const response = await fetch(`${base}/featured`);
+    if (!response.ok) return;
+    const photo = await response.json();
+    if (photo.source_url && currentDetection?.bird.scientific_name === bird.scientific_name) {
+      showSpeciesPhoto(bird, photo, `${base}/featured.jpg`);
+    }
+  } catch {
+    // The original photo can still be displayed when a featured photo is unavailable.
   }
 }
 
@@ -103,6 +120,7 @@ function drawWaves() {
 
 function selectDetection(detection) {
   if (!detection || detection.id === currentDetection?.id) return;
+  const speciesChanged = detection.bird.scientific_name !== currentDetection?.bird.scientific_name;
   currentDetection = detection;
   const { bird, clip } = detection;
   byId("result-empty").hidden = true;
@@ -119,7 +137,7 @@ function selectDetection(detection) {
     `${dateTime.format(new Date(clip.received_at))} · ${clip.device} · ${clip.duration.toFixed(1)} 秒`;
   player.src = `/api/recordings/${detection.id}.wav`;
   drawWaves();
-  renderSpeciesDetails(bird);
+  if (speciesChanged || byId("bird-figure").hidden) renderSpeciesDetails(bird);
 }
 
 function renderHistory() {
